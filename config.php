@@ -5,16 +5,51 @@ $stalkerCredentials = [
     'mac' => '00:1A:79:00:29:6F'
 ];
 
-function handshake($host, $mac) {
-    $url = "http://{$host}/stalker_portal/server/load.php?type=stb&action=handshake&token=&JsHttpRequest=1-xml";
-    $headers = [
-        "Cookie: mac={$mac}; stb_lang=en; timezone=GMT",
-        "User-Agent: Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3",
+// ==========================================
+// 👽 NAYA LOGIC: The "Heist" Header Generator
+// Ye function MAC lega aur DittoTV ke strict Device IDs aur Signature generate karega
+// Isko hum playlist.php aur play.php mein bhi use kar sakte hain!
+// ==========================================
+function get_stalker_headers($mac, $host) {
+    $mac_upper = strtoupper($mac);
+    
+    // SN & SN Cut (Python Scanner Logic)
+    $sn = strtoupper(md5($mac_upper));
+    $sn_cut = substr($sn, 0, 13);
+    
+    // Device IDs (Python Scanner Logic)
+    $dev_enc = strtoupper(hash('sha256', $mac_upper)); 
+    
+    // Signature (Python Scanner Logic)
+    $sg = $sn_cut . $mac_upper;
+    $sing_enc = strtoupper(hash('sha256', $sg)); 
+    
+    $cookie_mac = urlencode($mac_upper);
+
+    return [
+        "Cookie: mac={$cookie_mac}; stb_lang=en; timezone=GMT",
+        // MAG254 user-agent set kiya hai kyunki DittoTV isko easily accept karta hai
+        "User-Agent: Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG254 stbapp ver: 2 rev: 250 Safari/533.3",
         "Accept: */*",
-        "Referer: http://{$host}/stalker_portal/c/",
+        "Referer: {$host}/stalker_portal/c/",
         "Connection: Keep-Alive",
-        "Accept-Encoding: gzip"
+        "Accept-Encoding: gzip",
+        // 🔥 Ye hain "Jannah" ki asli chaabiyan (Keys)
+        "X-User-Agent: Model: MAG254; Link:",
+        "X-Device-Id: {$dev_enc}",
+        "X-Device-Id2: {$dev_enc}",
+        "X-Signature: {$sing_enc}",
+        "X-Serial-Number: {$sn_cut}"
     ];
+}
+
+// Tera Purana Working Handshake Function (Upgraded)
+function handshake($host, $mac) {
+    // Note: Double http:// ka error theek kar diya hai
+    $url = "{$host}/stalker_portal/server/load.php?type=stb&action=handshake&token=&JsHttpRequest=1-xml";
+    
+    // Purane static headers ki jagah ab Naye Dynamic Hash headers call honge
+    $headers = get_stalker_headers($mac, $host);
 
     $ch = curl_init();
     curl_setopt($ch, CURLOPT_URL, $url);
@@ -44,6 +79,7 @@ function handshake($host, $mac) {
     return $token;
 }
 
+// Tera Purana Token Generator (Bina kisi ched-chad ke)
 function generate_token($forceRegenerate = false) {
     global $stalkerCredentials;
     static $cachedToken = null;
